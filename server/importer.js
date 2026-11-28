@@ -61,7 +61,9 @@ const MSG = {
     bad_category: 'Unknown category. Use: textbooks, notebooks, reading books, school supplies or school uniforms.', bad_price: 'The price must be a whole number of FCFA (0 or more).', bad_qty: 'The quantity must be a whole number (0 or more).',
     product_not_found: 'No product with code “{v}”.', bad_level: 'Use Ordinary Level (O) or Advanced Level (A).', bad_year_num: 'Not a valid examination year.', cand_taken: 'Candidate number already registered for another student.',
     student_has_cand: 'This student already has a different candidate number for that exam.', setting_bad: 'Invalid value for this setting.', bad_image: 'Image “{v}” was not attached or is not a valid JPG/PNG/WEBP of at most 2 MB.',
-    email_in_use: 'This e-mail address is already used in this school.', nothing_to_change: 'Nothing to change.', blank_score: 'No mark entered: this row is skipped.', example_ignored: 'Example row ignored.' },
+    email_in_use: 'This e-mail address is already used in this school.', nothing_to_change: 'Nothing to change.', blank_score: 'No mark entered: this row is skipped.', example_ignored: 'Example row ignored.',
+    contact_required: 'Give a phone number or an e-mail address: the parent needs one of them to sign in.', phone_in_use: 'This phone number already belongs to another account in this school.', account_conflict: 'The phone number and the e-mail address belong to two different accounts.',
+    guardian_has_account: 'The guardian of student “{v}” with this contact already has a different parent account.', too_many_children: 'At most 12 children per parent.', bad_relationship: 'The relationship must be 2 to 40 characters (for example Mother).' },
   fr: { required: 'Ce champ est obligatoire.', bad_date: 'Date non valide. Utilisez AAAA-MM-JJ ou JJ/MM/AAAA.', future_date: 'La date ne peut pas être dans le futur.', bad_number: 'Nombre non valide.', bad_gender: 'Utilisez male, female ou other (masculin, féminin, autre).',
     bad_status: 'Utilisez actif, transféré ou diplômé.', bad_email: 'Adresse e-mail non valide.', bad_phone: 'Numéro de téléphone non valide.', year_not_found: 'L’année scolaire « {v} » n’existe pas. Créez-la d’abord (ou importez-la dans Années scolaires).',
     no_current_year: 'Aucune année scolaire n’est marquée comme courante. Remplissez la colonne année scolaire.', class_not_found: 'La classe « {v} » n’existe pas pour cette année scolaire.', subject_not_found: 'Aucune matière avec le code « {v} ».', term_not_found: 'Le trimestre « {v} » n’existe pas dans cette année scolaire.',
@@ -72,7 +74,9 @@ const MSG = {
     bad_category: 'Catégorie inconnue. Utilisez : manuels, cahiers, livres de lecture, fournitures scolaires ou uniformes scolaires.', bad_price: 'Le prix doit être un nombre entier de FCFA (0 ou plus).', bad_qty: 'La quantité doit être un nombre entier (0 ou plus).',
     product_not_found: 'Aucun produit avec le code « {v} ».', bad_level: 'Utilisez Niveau ordinaire (O) ou Niveau avancé (A).', bad_year_num: 'Année d’examen non valide.', cand_taken: 'Ce numéro de candidat est déjà enregistré pour un autre élève.',
     student_has_cand: 'Cet élève a déjà un autre numéro de candidat pour cet examen.', setting_bad: 'Valeur non valide pour ce paramètre.', bad_image: 'L’image « {v} » n’a pas été jointe ou n’est pas un JPG/PNG/WEBP valide de 2 Mo maximum.',
-    email_in_use: 'Cette adresse e-mail est déjà utilisée dans cet établissement.', nothing_to_change: 'Rien à modifier.', blank_score: 'Aucune note saisie : cette ligne est ignorée.', example_ignored: 'Ligne d’exemple ignorée.' },
+    email_in_use: 'Cette adresse e-mail est déjà utilisée dans cet établissement.', nothing_to_change: 'Rien à modifier.', blank_score: 'Aucune note saisie : cette ligne est ignorée.', example_ignored: 'Ligne d’exemple ignorée.',
+    contact_required: 'Indiquez un numéro de téléphone ou une adresse e-mail : le parent en a besoin pour se connecter.', phone_in_use: 'Ce numéro de téléphone appartient déjà à un autre compte de cet établissement.', account_conflict: 'Le téléphone et l’e-mail appartiennent à deux comptes différents.',
+    guardian_has_account: 'Le tuteur de l’élève « {v} » avec ce contact a déjà un autre compte parent.', too_many_children: 'Au maximum 12 enfants par parent.', bad_relationship: 'Le lien de parenté doit comporter 2 à 40 caractères (par exemple Mère).' },
 };
 const say = (lang, code, v) => (MSG[lang] || MSG.en)[code].replace('{v}', v ?? '');
 
@@ -109,6 +113,13 @@ def('students', { title: ['Student records', 'Dossiers des élèves'], existing:
     C('stream', 0, 'Stream', 'Filière', '', ''), C('previous_school', 0, 'Previous school', 'École précédente', '', 'GBHS Douala'), C('status', 0, 'Status', 'Statut', 'active', 'active', 'active / transferred / graduated.', 'actif / transféré / diplômé.', ['active', 'transferred', 'graduated']),
     C('guardian_name', 1, 'Guardian name', 'Nom du tuteur', 'Anne Ngu', 'John Fon'), C('guardian_phone', 1, 'Guardian phone', 'Téléphone du tuteur', '+237 677 00 00 01', '+237 699 00 00 02'),
     C('guardian_relationship', 0, 'Relationship', 'Lien de parenté', 'Mother', 'Father', 'Default: Guardian.', 'Défaut : Tuteur.'), C('guardian_email', 0, 'Guardian e-mail', 'E-mail du tuteur', '', 'john@mail.com')] });
+def('parents', { updatable: true, secret: true, title: ['Parent accounts', 'Comptes des parents'], existing: 'update',
+  existingNote: ['A parent who already has an account (same phone or e-mail) is never duplicated: the listed children are simply added to the existing account.', 'Un parent qui a déjà un compte (même téléphone ou e-mail) n’est jamais dupliqué : les enfants indiqués sont simplement ajoutés au compte existant.'],
+  cols: [C('full_name', 1, 'Parent full name', 'Nom complet du parent', 'Anne Ngu', 'John Fon'),
+    C('phone', 0, 'Phone', 'Téléphone', '+237 677 00 00 01', '+237 699 00 00 02', 'The parent signs in with it. Phone or e-mail is required (at least one).', 'Le parent s’en sert pour se connecter. Téléphone ou e-mail obligatoire (au moins un).'),
+    C('email', 0, 'E-mail', 'E-mail', '', 'john@mail.com', 'Optional if a phone number is given.', 'Facultatif si un téléphone est indiqué.'),
+    C('relationship', 0, 'Relationship', 'Lien de parenté', 'Mother', 'Father', 'Default: Parent.', 'Défaut : Parent.'),
+    C('student_codes', 1, 'Student ID(s)', 'Matricule(s) des élèves', '2025-0001', '2025-0002; 2025-0007', 'The ID(s) of the child(ren) as shown in JAO. For several children, separate them with a semicolon.', 'Le ou les matricules des enfants dans JAO. Pour plusieurs enfants, séparez-les par un point-virgule.')] });
 def('grades', { updatable: true, title: ['Grades and examination marks', 'Notes et résultats d’examens'], existing: 'skip', existingNote: ['Existing marks are kept unless you choose to overwrite them.', 'Les notes existantes sont conservées sauf si vous choisissez de les remplacer.'], overwritable: true,
   cols: [C('academic_year', 0, 'Academic year', 'Année scolaire', '2025-2026', '2025-2026', ...YEAR_HINT), C('term', 1, 'Term', 'Trimestre', 'Term 1', 'Term 1'), C('subject_code', 1, 'Subject code', 'Code matière', 'MATH', 'MATH'),
     C('assessment', 1, 'Assessment / sequence', 'Évaluation / séquence', 'Sequence 1', 'Sequence 1', 'The assessment name inside the class.', 'Le nom de l’évaluation dans la classe.'), C('student_code', 1, 'Student ID', 'Matricule élève', '2025-0001', '2025-0002', 'The student’s ID shown in JAO.', 'Le matricule de l’élève dans JAO.'),
@@ -316,7 +327,7 @@ H.teachers = {
   async apply(n, ctx) {
     const temp = S.randomPassword(); const initials = n.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
     await ins(ctx, 'users', 'INSERT INTO users (school_id, email, password_hash, name, initials, role, must_change_password) VALUES (?,?,?,?,?,?,1)', ctx.schoolId, n.email, S.hashPassword(temp), n.name, initials, 'teacher');
-    ctx.credentials.push({ name: n.name, email: n.email, password: temp }); return 'inserted';
+    ctx.credentials.push({ name: n.name, email: n.email, login: n.email, school_code: (ctx.school && ctx.school.code) || '', password: temp }); return 'inserted';
   },
 };
 
@@ -355,6 +366,70 @@ H.students = {
     await ins(ctx, 'student_guardians', 'INSERT INTO student_guardians (school_id, student_id, guardian_id, relationship, is_primary, is_emergency) VALUES (?,?,?,?,?,0)', ctx.schoolId, sid, gid, n.rel, primary);
     await ins(ctx, 'student_history', 'INSERT INTO student_history (school_id, student_id, event, details, actor_id) VALUES (?,?,?,?,?)', ctx.schoolId, sid, 'registered', JSON.stringify({ class_id: n.cls.id, year_id: n.cls.year_id, code, import: true }), ctx.userId);
     return 'inserted';
+  },
+};
+
+// ---- Parent accounts: same rules as "Parents > Register a parent" (one account per phone/e-mail in the school; a login is created with a
+// temporary password; each child is linked to the student's existing guardian record when the contact matches, otherwise a guardian record is added).
+const normPhone = (v) => { const s = cell(v); if (!s || !S.isPhone(s)) return null; const n = s.replace(/[ ().-]/g, ''); return /^\+?\d{6,16}$/.test(n) ? n : null; };
+H.parents = {
+  async prepare(ctx) {
+    ctx.students = new Map((await ctx.h.all('SELECT id, student_code FROM students WHERE school_id = ? AND archived_at IS NULL', ctx.schoolId)).map((s) => [s.student_code.toUpperCase(), s]));
+    const users = await ctx.h.all('SELECT u.id, u.email, u.role, p.phone FROM users u LEFT JOIN user_phones p ON p.user_id = u.id AND p.school_id = u.school_id WHERE u.school_id = ?', ctx.schoolId);
+    ctx.pByPhone = new Map(); ctx.pByEmail = new Map(); ctx.allEmails = new Set(); ctx.phoneOwner = new Set(); ctx.seenEmail = new Map();
+    for (const u of users) { const em = String(u.email).toLowerCase(); ctx.allEmails.add(em); if (u.phone) ctx.phoneOwner.add(u.phone); if (u.role === 'parent') { if (u.phone) ctx.pByPhone.set(u.phone, u); ctx.pByEmail.set(em, u); } }
+    ctx.gByStudent = new Map();
+    for (const g of await ctx.h.all('SELECT g.id, g.user_id, g.phone, g.email, sg.student_id FROM guardians g JOIN student_guardians sg ON sg.guardian_id = g.id AND sg.school_id = g.school_id WHERE g.school_id = ?', ctx.schoolId)) {
+      if (!ctx.gByStudent.has(g.student_id)) ctx.gByStudent.set(g.student_id, []);
+      ctx.gByStudent.get(g.student_id).push({ id: g.id, user_id: g.user_id, phone: normPhone(g.phone), email: String(g.email || '').toLowerCase() });
+    }
+  },
+  check(v, ctx, n) {
+    const errors = []; const name = cell(v.full_name).slice(0, 120); if (!name) errors.push(['full_name', 'required']);
+    let phone = null; if (cell(v.phone)) { phone = normPhone(v.phone); if (!phone) errors.push(['phone', 'bad_phone']); }
+    let email = null; if (cell(v.email)) { email = cell(v.email).toLowerCase().slice(0, 200); if (!S.isEmail(email)) { errors.push(['email', 'bad_email']); email = null; } }
+    if (!cell(v.phone) && !cell(v.email)) errors.push(['phone', 'contact_required']);
+    const rel = cell(v.relationship).slice(0, 40) || 'Parent'; if (rel.length < 2) errors.push(['relationship', 'bad_relationship']);
+    const codes = [...new Set(cell(v.student_codes).toUpperCase().split(/[;,|\s]+/).filter(Boolean))];
+    const kids = [];
+    if (!codes.length) errors.push(['student_codes', 'required']); else if (codes.length > 12) errors.push(['student_codes', 'too_many_children']);
+    else for (const c of codes) { const st = ctx.students.get(c); if (!st) errors.push(['student_codes', 'student_not_found', c]); else kids.push(st); }
+    const byP = phone ? ctx.pByPhone.get(phone) : null; const byE = email ? ctx.pByEmail.get(email) : null;
+    if (byP && byE && byP.id !== byE.id) errors.push(['email', 'account_conflict']);
+    const user = byP || byE || null;
+    if (!user) { if (phone && ctx.phoneOwner.has(phone)) errors.push(['phone', 'phone_in_use']); if (email && ctx.allEmails.has(email)) errors.push(['email', 'email_in_use']); }
+    for (const st of kids) { // a guardian record with this contact that already belongs to ANOTHER parent account cannot be taken over
+      const gs = ctx.gByStudent.get(st.id) || [];
+      const g = (user && gs.find((x) => x.user_id === user.id)) || gs.find((x) => (phone && x.phone === phone) || (email && x.email === email));
+      if (g && g.user_id && (!user || g.user_id !== user.id)) errors.push(['student_codes', 'guardian_has_account', st.student_code]);
+    }
+    if (!errors.length && !user && email) { if (ctx.seenEmail.has(email)) errors.push(['email', 'dup_in_file', ctx.seenEmail.get(email)]); else ctx.seenEmail.set(email, n); }
+    return { errors, key: errors.length ? null : (phone ? `p${phone}` : `e${email}`), exists: !!user, norm: { name, phone, email, rel, kids, user } };
+  },
+  async apply(n, ctx) {
+    let user = n.user; let created = false;
+    if (user && ctx.options.existing !== 'update') return 'skipped';
+    if (!user) {
+      const temp = S.randomPassword(); const login = n.email || `p${n.phone.replace(/\D/g, '')}-${ctx.schoolId}@parents.jao.invalid`;
+      const initials = n.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      const id = await ins(ctx, 'users', "INSERT INTO users (school_id, email, password_hash, name, initials, role, must_change_password) VALUES (?,?,?,?,?,'parent',1)", ctx.schoolId, login, S.hashPassword(temp), n.name, initials);
+      if (n.phone) await ctx.h.run('INSERT INTO user_phones (user_id, school_id, phone) VALUES (?,?,?)', id, ctx.schoolId, n.phone); // removed automatically with the user if the batch is rolled back
+      user = { id }; created = true;
+      ctx.credentials.push({ name: n.name, email: n.email || '', login: n.phone || n.email, school_code: (ctx.school && ctx.school.code) || '', password: temp });
+    }
+    let linked = 0;
+    for (const st of n.kids) {
+      const gs = await ctx.h.all('SELECT g.id, g.user_id, g.phone, g.email FROM guardians g JOIN student_guardians sg ON sg.guardian_id = g.id AND sg.school_id = g.school_id WHERE sg.school_id = ? AND sg.student_id = ?', ctx.schoolId, st.id);
+      if (gs.some((g) => g.user_id === user.id)) continue; // already linked
+      const g = gs.find((x) => !x.user_id && ((n.phone && normPhone(x.phone) === n.phone) || (n.email && String(x.email || '').toLowerCase() === n.email)));
+      if (g) await upd(ctx, 'guardians', g.id, 'UPDATE guardians SET user_id = ? WHERE id = ? AND school_id = ?', user.id, g.id, ctx.schoolId);
+      else {
+        const gid = await ins(ctx, 'guardians', 'INSERT INTO guardians (school_id, full_name, phone, email, user_id) VALUES (?,?,?,?,?)', ctx.schoolId, n.name, n.phone || '—', n.email, user.id);
+        await ins(ctx, 'student_guardians', 'INSERT INTO student_guardians (school_id, student_id, guardian_id, relationship, is_primary, is_emergency) VALUES (?,?,?,?,?,0)', ctx.schoolId, st.id, gid, n.rel, gs.length === 0 ? 1 : 0);
+      }
+      linked++;
+    }
+    return created ? 'inserted' : linked ? 'updated' : 'unchanged';
   },
 };
 

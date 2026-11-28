@@ -14,11 +14,12 @@ import { importCentrePage } from './pages-import.js';
 import { ownerAccountPage, ownerRecoverPage } from './pages-owner.js';
 import { disciplinePage, incidentPage, studentHistoryPage, meetingPage, casePage, convocationPage, myConvocationsPage } from './pages-discipline.js';
 import { prefectsPage } from './pages-prefects.js';
+import { clubsPage } from './pages-clubs.js';
 import { mountDudus } from './dudus.js';
 
 const NAV = {
-  school_admin: [['overview', 'overview'], ['students', 'students'], ['classes', 'classes'], ['subjects', 'subjects'], ['grades', 'grades'], ['reports', 'reports'], ['discipline', 'discipline'], ['prefects', 'prefects'], ['parents', 'students'], ['school-life', 'classes'], ['scholarships', 'scholarship'], ['shop', 'shop'], ['products', 'products'], ['import', 'products'], ['staff', 'students'], ['settings', 'settings']],
-  teacher: [['office', 'students'], ['overview', 'overview'], ['students', 'students'], ['classes', 'classes'], ['subjects', 'subjects'], ['grades', 'grades'], ['discipline', 'discipline'], ['prefects', 'prefects'], ['school-life', 'classes'], ['scholarships', 'scholarship'], ['shop', 'shop']],
+  school_admin: [['overview', 'overview'], ['students', 'students'], ['classes', 'classes'], ['subjects', 'subjects'], ['grades', 'grades'], ['reports', 'reports'], ['discipline', 'discipline'], ['prefects', 'prefects'], ['clubs', 'prefects'], ['parents', 'students'], ['school-life', 'classes'], ['scholarships', 'scholarship'], ['shop', 'shop'], ['products', 'products'], ['import', 'products'], ['staff', 'students'], ['settings', 'settings']],
+  teacher: [['office', 'students'], ['overview', 'overview'], ['students', 'students'], ['classes', 'classes'], ['subjects', 'subjects'], ['grades', 'grades'], ['discipline', 'discipline'], ['prefects', 'prefects'], ['clubs', 'prefects'], ['school-life', 'classes'], ['scholarships', 'scholarship'], ['shop', 'shop']],
   parent: [['parent', 'students'], ['my-convocations', 'discipline'], ['overview', 'overview'], ['students', 'students'], ['reports', 'reports'], ['prefects', 'prefects'], ['scholarships', 'scholarship'], ['shop', 'shop']],
   student: [['overview', 'overview'], ['students', 'students'], ['reports', 'reports'], ['scholarships', 'scholarship'], ['shop', 'shop']],
   platform_owner: [['platform', 'platform'], ['platform/tools', 'platform'], ['account', 'settings']],
@@ -116,7 +117,10 @@ function authed(roles, fn) {
     if (state.user.must_change_password) { navigate('#/change-password'); return; }
     if (roles && !roles.includes(state.user.role)) { navigate(homeFor(state.user)); return; }
     const root = document.getElementById('root');
-    if (!shell || !root.contains(shell.el)) { shell = buildShell(); root.replaceChildren(shell.el, chatHost()); if (state.user.role !== 'platform_owner') mountDudus(document.getElementById('dudus-host'), { mode: 'private' }); }
+    if (!shell || !root.contains(shell.el)) {
+      // Teacher menus mirror the department modules the server allows; read them fresh each time the menu is built (also right after sign-in).
+      if (state.user.role === 'teacher') { try { state.modules = (await get('/staff/my-office')).modules || null; } catch { state.modules = null; } }
+      shell = buildShell(); root.replaceChildren(shell.el, chatHost()); if (state.user.role !== 'platform_owner') mountDudus(document.getElementById('dudus-host'), { mode: 'private' }); }
     shell.side.querySelectorAll('.nav a').forEach((a) => { const on = ctx.path.split('/')[1] === a.dataset.key; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     const view = shell.view; view.replaceChildren(spinner());
     window.scrollTo(0, 0);
@@ -161,6 +165,7 @@ defineRoute('/shop', authed(ALL, shopPage));
 defineRoute('/products', authed(ADMIN, productsPage));
 defineRoute('/scholarships', authed(ALL, scholarshipsPage));
 defineRoute('/scholarships/applications/:id', authed(ALL, applicationPage));
+defineRoute('/clubs', authed(['school_admin', 'teacher'], clubsPage));
 defineRoute('/prefects', authed(['school_admin', 'teacher', 'parent'], prefectsPage));
 defineRoute('/discipline', authed(STAFF, disciplinePage));
 defineRoute('/discipline/incidents/new', authed(STAFF, (c, v) => incidentPage(c, v, null)));

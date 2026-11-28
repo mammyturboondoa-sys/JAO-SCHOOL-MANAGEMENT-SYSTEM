@@ -468,9 +468,26 @@ module.exports = function (app) {
       const list = await classAverages(c.schoolId, s.class_id, term.id);
       rank = calc.rank(list).get(s.id) ?? null; class_size = list.filter((x) => x.average != null).length;
     }
+    // Teacher of each subject (set per class in class_subjects) and the class teacher.
+    let class_teacher = null; const teachers = new Map();
+    if (s.class_id) {
+      for (const r of await h.all('SELECT cs.subject_id, u.name FROM class_subjects cs LEFT JOIN users u ON u.id = cs.teacher_id AND u.school_id = cs.school_id WHERE cs.school_id = ? AND cs.class_id = ?', c.schoolId, s.class_id)) teachers.set(r.subject_id, r.name || null);
+      const ct = await h.get('SELECT u.name FROM classes cl LEFT JOIN users u ON u.id = cl.teacher_id AND u.school_id = cl.school_id WHERE cl.id = ? AND cl.school_id = ?', s.class_id, c.schoolId); class_teacher = ct && ct.name || null;
+    }
+    result.subjects = result.subjects.map((x) => ({ ...x, teacher: teachers.get(x.subject_id) || null }));
+    // Whole-class figures (numbers only, no other student is named): average, highest, lowest, pass / fail.
+    let class_stats = null;
+    if (s.class_id) {
+      const avgs = (await classAverages(c.schoolId, s.class_id, term.id)).map((x) => x.average).filter((x) => x != null);
+      if (avgs.length) {
+        const r2 = (n) => Math.round(n * 100) / 100, passed = avgs.filter((a) => a >= result.pass_mark).length;
+        class_stats = { size: avgs.length, class_average: r2(avgs.reduce((a, b) => a + b, 0) / avgs.length), highest: r2(Math.max(...avgs)), lowest: r2(Math.min(...avgs)),
+          passed, failed: avgs.length - passed, pass_percent: r2(passed / avgs.length * 100), fail_percent: r2((avgs.length - passed) / avgs.length * 100) };
+      }
+    }
     return { school: { name: school.name, motto: school.motto, address: school.address, phone: school.phone, logo: school.logo_file_id ? `/api/public/image/${school.logo_file_id}` : null },
-      student: { id: s.id, full_name: s.full_name, student_code: s.student_code, class_label: cls ? classLabel(cls.name, cls.section) : null, photo: photoUrl(s.photo_file_id) },
-      term: { id: term.id, name: term.name, year_name: term.year_name }, ...result, rank, class_size, report: rc, discipline: await app.reportDiscipline(school, s.id, term.year_id), generated_on: new Date().toISOString().slice(0, 10) };
+      student: { id: s.id, full_name: s.full_name, student_code: s.student_code, class_label: cls ? classLabel(cls.name, cls.section) : null, class_teacher, photo: photoUrl(s.photo_file_id) },
+      term: { id: term.id, name: term.name, year_name: term.year_name }, ...result, rank, class_size, class_stats, report: rc, discipline: await app.reportDiscipline(school, s.id, term.year_id), generated_on: new Date().toISOString().slice(0, 10) };
   });
 
   route('POST', '/reports/approve', ADMIN, async (c) => {

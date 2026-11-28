@@ -69,7 +69,9 @@ module.exports = function (app) {
     const contextOk = true;
     const credsOk = !!(u && u.active && contextOk && S.verifyPassword(password, u.password_hash));
     const ok = credsOk && (!u.school_id || isUsable(school));
-    await h.run('INSERT INTO login_log (user_id, school_id, email, ok) VALUES (?,?,?,?)', u ? u.id : null, u ? u.school_id : null, (email || rawPhone).slice(0, 100), ok ? 1 : 0);
+    // Parent sign-ins belong to the separate Parent Portal app: successful ones are not recorded in the administrator system.
+    const quietParent = ok && u && u.role === 'parent';
+    if (!quietParent) await h.run('INSERT INTO login_log (user_id, school_id, email, ok) VALUES (?,?,?,?)', u ? u.id : null, u ? u.school_id : null, (email || rawPhone).slice(0, 100), ok ? 1 : 0);
     if (!ok) {
       // Only someone who proved the right password learns WHY their school is locked.
       if (credsOk && school) throw new S.HttpError(403, school.approval === 'pending' ? 'school_pending' : school.approval === 'rejected' ? 'school_rejected' : 'school_suspended');
@@ -77,7 +79,7 @@ module.exports = function (app) {
     }
     S.resetRate(`login:${ip}:${email || rawPhone}`);
     const mine = ownerFilter(u);
-    await h.run(`UPDATE users SET previous_login = last_login, last_login = NOW_TS WHERE id = ? AND ${mine.sql}`, u.id, ...mine.params);
+    if (!quietParent) await h.run(`UPDATE users SET previous_login = last_login, last_login = NOW_TS WHERE id = ? AND ${mine.sql}`, u.id, ...mine.params);
     const { token, csrf } = await S.createSession(h, u.id);
     return { __cookie: app.cookie(token), data: { csrf, user: { ...publicUser(u), permissions: [...await A.permissionsOf(h, u)] } } };
   });
@@ -92,7 +94,8 @@ module.exports = function (app) {
   route('GET', '/auth/me', 'user', async (c) => {
     const school = c.school ? { id: c.school.id, name: c.school.name, slug: c.school.slug, code: c.school.code, school_type: c.school.school_type, motto: c.school.motto, logo: c.school.logo_file_id ? `/api/public/image/${c.school.logo_file_id}` : null,
       pass_mark: c.school.pass_mark, grade_scale: c.school.grade_scale, ranking_enabled: !!c.school.ranking_enabled, date_format: c.school.date_format } : null;
-    return { csrf: c.session.csrf, user: { ...publicUser(c.user), permissions: [...await A.permissionsOf(h, c.user)] }, school };
+    // Re-issue the cookie on every app start so its browser lifetime slides forward together with the server-side session.
+    return { __cookie: app.cookie(c.token), data: { csrf: c.session.csrf, user: { ...publicUser(c.user), permissions: [...await A.permissionsOf(h, c.user)] }, school } };
   });
   app.routes.at(-1).allowWhenMustChange = true;
 
@@ -445,7 +448,7 @@ module.exports = function (app) {
 
   // users & permissions
   route('GET', '/users', ADMIN, async (c) => await h.all(
-    'SELECT id, email, name, role, student_id, active, last_login FROM users WHERE school_id = ? ORDER BY role, name', c.schoolId));
+    "SELECT id, email, name, role, student_id, active, CASE WHEN role = 'parent' THEN NULL ELSE last_login END AS last_login FROM users WHERE school_id = ? ORDER BY role, name", c.schoolId));
   route('POST', '/users', ADMIN, async (c) => {
     const role = c.body.role;
     if (!['teacher', 'parent', 'student'].includes(role)) throw S.bad('invalid_role'); // nobody can create another administrator

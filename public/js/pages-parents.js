@@ -1,4 +1,7 @@
 // Parent Access portal screens: parent sign-in, parent dashboard (child switcher), administrator parent management, school-life tools.
+import { adSlot } from './pages-ads.js';
+import { parentAppCard } from './pages-parentapp.js';
+import { parentClubs } from './pages-clubs.js';
 import { state, t, h, get, post, put, del, qs, navigate, field, input, select, textarea, toast, fail, load, empty, badge, fmtDate, fmtDateTime, fcfa, confirmDialog, modal, showSecret, svgIcon, brand, langSwitch } from './ui.js';
 
 const table = (head, rows) => (rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'stack' }, h('thead', h('tr', head.map((x) => h('th', x)))), h('tbody', rows.map((r) => h('tr', r.map((c, i) => h('td', { 'data-label': head[i] }, c))))))) : empty(t('pa.none'), ''));
@@ -29,7 +32,7 @@ function forgot(c0, i0) {
 }
 
 // ---------------------------------------------------------------- parent dashboard
-const TABS = ['results', 'attendance', 'fees', 'homework', 'announcements', 'discipline', 'messages'];
+const TABS = ['results', 'attendance', 'fees', 'homework', 'announcements', 'discipline', 'clubs', 'messages'];
 export async function parentDashboard(ctx, view) {
   const kids = await get('/parent/children');
   if (!kids.length) { view.replaceChildren(h('div', { class: 'page-head' }, h('h1', t('pa.my_children'))), empty(t('pa.no_children'), '')); return; }
@@ -41,11 +44,11 @@ export async function parentDashboard(ctx, view) {
   const switcher = kids.length > 1 ? h('div', { class: 'child-switch', role: 'group', 'aria-label': t('pa.child'), style: { display: 'flex', gap: '.5rem', flexWrap: 'wrap', margin: '.5rem 0' } },
     kids.map((k) => h('a', { class: `btn btn-sm ${k.id === cur ? 'btn-primary' : 'btn-ghost'}`, href: `#/parent?child=${k.id}&tab=${tab}`, 'aria-pressed': String(k.id === cur) }, k.full_name))) : null;
   const sum = h('div', { class: 'stat-row' }), body = h('div');
-  view.replaceChildren(h('div', { class: 'page-head' }, h('div', h('h1', kid.full_name), h('p', [kid.class_label, kid.student_code].filter(Boolean).join(' · ')))), switcher, sum, tabBar(base, TABS, tab, 'pa.t_'), body, h('p', { class: 'small muted', style: { marginTop: '1.5rem' } }, t('pa.notify_note')));
+  view.replaceChildren(h('div', { class: 'page-head' }, h('div', h('h1', kid.full_name), h('p', [kid.class_label, kid.student_code].filter(Boolean).join(' · ')))), ...(switcher ? [switcher] : []), sum, adSlot(), tabBar(base, TABS, tab, 'pa.t_'), body, h('p', { class: 'small muted', style: { marginTop: '1.5rem' } }, t('pa.notify_note')));
   get(`/parent/children/${cur}/summary`).then((s) => sum.replaceChildren(
     stat('stat-red', 'close', s.absences, t('pa.s_absences'), `${base}&tab=attendance`), stat('stat-gold', 'bell', s.lates, t('pa.s_lates'), `${base}&tab=attendance`), stat(s.balance ? 'stat-red' : 'stat-green', 'check', fcfa(s.balance), t('pa.s_balance'), `${base}&tab=fees`),
     stat('stat-blue', 'grades', s.homework_due, t('pa.s_homework'), `${base}&tab=homework`), stat('stat-gold', 'discipline', s.warnings, t('pa.s_warnings'), `${base}&tab=discipline`), stat('stat-blue', 'discipline', s.meetings, t('pa.s_meetings'), '#/my-convocations'))).catch(() => {});
-  await ({ results, attendance, fees, homework, announcements, discipline, messages }[tab])(body, cur, kid);
+  await ({ results, attendance, fees, homework, announcements, discipline, clubs: parentClubs, messages }[tab])(body, cur, kid);
 }
 const results = (body, sid) => load(body, () => get('/reports/terms'), (all) => { const list = all.filter((r) => r.student_id === sid);
   return list.length ? h('div', { class: 'grid grid-cards' }, list.map((r) => h('div', { class: 'card' }, h('h3', `${r.term_name}`), h('p', { class: 'muted' }, r.year_name), h('a', { class: 'btn btn-primary', href: `#/reports/card/${r.student_id}/${r.term_id}` }, t('pa.open_card'))))) : empty(t('pa.no_results'), ''); });
@@ -83,7 +86,7 @@ export async function parentsAdminPage(ctx, view) {
       h('button', { class: 'btn btn-sm btn-ghost', onclick: async () => { if (!(await confirmDialog(t('pr.reset_confirm', { name: p.name }), t('pr.reset'), false))) return; try { credentials(await post(`/parents/${p.id}/reset-password`)); } catch (x) { fail(x); } } }, t('pr.reset')),
       h('button', { class: 'btn btn-sm btn-ghost', onclick: async () => { if (p.active && !(await confirmDialog(t('pr.deact_confirm', { name: p.name }), t('pf.admin_deact')))) return; try { await put(`/parents/${p.id}`, { active: !p.active }); run(); } catch (x) { fail(x); } } }, p.active ? t('pf.admin_deact') : t('pf.admin_act')))])) : empty(t('pr.none'), ''));
   const inbox = h('div');
-  view.replaceChildren(h('div', { class: 'page-head' }, h('div', h('h1', t('pr.title')), h('p', t('pr.sub'))), h('button', { class: 'btn btn-primary', onclick: () => registerModal(run) }, t('pr.register'))), list, h('h2', { style: { marginTop: '1.5rem' } }, t('pr.inbox')), inbox);
+  view.replaceChildren(h('div', { class: 'page-head' }, h('div', h('h1', t('pr.title')), h('p', t('pr.sub'))), h('button', { class: 'btn btn-primary', onclick: () => registerModal(run) }, t('pr.register'))), parentAppCard(), list, h('h2', { style: { marginTop: '1.5rem' } }, t('pr.inbox')), inbox);
   run();
   load(inbox, () => get('/messages/threads'), (rows) => table([t('pr.name'), t('pr.messages'), t('common.date'), ''], rows.map((r) => [h('strong', r.name), r.last_body.slice(0, 80), fmtDateTime(r.last_at), h('a', { class: `btn btn-sm ${r.unread ? 'btn-primary' : 'btn-ghost'}`, href: `#/parents/${r.parent_id}/messages` }, r.unread ? `${t('pr.reply')} (${r.unread})` : t('pr.reply'))])));
 }

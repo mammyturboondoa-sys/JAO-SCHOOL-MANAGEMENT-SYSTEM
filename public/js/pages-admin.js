@@ -2,6 +2,7 @@
 import { state, t, h, get, post, put, del, qs, navigate, load, field, input, select, textarea, toast, fail, confirmDialog, modal, showSecret, empty, errorBox, spinner,
   badge, fcfa, fmtDate, fmtDateTime, fmtNum, readImage, svgIcon, errText, ApiError } from './ui.js';
 import { CATEGORIES } from './pages-shop.js';
+import { adSlot } from './pages-ads.js';
 import { SCHOOL_TYPES, typeLabel } from './pages-portal.js';
 
 const stat = (cls, icon, num, label) => h('div', { class: `stat ${cls}` }, svgIcon(icon, 34), h('div', h('div', { class: 'num' }, num), h('div', { class: 'lbl' }, label)));
@@ -14,7 +15,7 @@ export async function overviewPage(ctx, view) {
   const cards = [stat('stat-blue', 'students', o.students, t(admin || u.role === 'teacher' ? 'overview.students' : 'overview.my_students'))];
   if (admin) cards.push(stat('stat-green', 'platform', o.teachers, t('overview.teachers')));
   if (o.classes !== undefined) cards.push(stat('stat-gold', 'classes', o.classes, t('overview.classes')), stat('stat-purple', 'subjects', o.subjects, t('overview.subjects')));
-  const parts = [h('div', { class: 'greeting' }, h('h1', greet), h('p', `${o.school}${o.current_year ? ' · ' + o.current_year : ''}`)), h('div', { class: 'grid grid-4' }, cards)];
+  const parts = [h('div', { class: 'greeting' }, h('h1', greet), h('p', `${o.school}${o.current_year ? ' · ' + o.current_year : ''}`)), h('div', { class: 'grid grid-4' }, cards), adSlot()]; // adverts chosen for school staff, clearly labelled
   if (admin) {
     const noYear = !o.current_year;
     if (noYear) parts.push(h('div', { class: 'notice', style: { marginTop: '1rem' } }, h('strong', t('overview.setup_title')), h('p', { style: { margin: '.25rem 0 .5rem' } }, t('overview.setup_text')), h('a', { class: 'btn btn-gold btn-sm', href: '#/settings' }, t('overview.setup_go'))));
@@ -27,7 +28,7 @@ export async function overviewPage(ctx, view) {
       h('section', { class: 'card' }, h('h2', t('overview.academic')), o.recent_assessments.length ? h('ul', { class: 'list' }, o.recent_assessments.map((a) => h('li', h('span', `${a.name} — ${a.class_name}${a.section || ''} · ${a.subject_name}`), h('span', { class: 'muted small' }, `${fmtDate(a.date)} · ${a.graded}`)))) : h('p', { class: 'muted' }, t('overview.no_assessments'))),
       h('section', { class: 'card', style: { gridColumn: '1 / -1' } }, h('h2', t('overview.activity')), o.activity.length ? h('ul', { class: 'list' }, o.activity.map((a) => h('li', h('span', actionLabel(a.action)), h('span', { class: 'muted small' }, fmtDateTime(a.at))))) : h('p', { class: 'muted' }, t('overview.no_activity')))));
   } else {
-    parts.push(h('div', { class: 'card', style: { marginTop: '1rem' } }, h('h2', t('overview.quick')), h('div', { class: 'quick' }, h('a', { class: 'btn btn-primary', href: '#/students' }, t('nav.students')), u.role !== 'teacher' ? h('a', { class: 'btn', href: '#/reports' }, t('nav.reports')) : h('a', { class: 'btn', href: '#/grades' }, t('nav.grades')), h('a', { class: 'btn', href: '#/shop' }, t('nav.shop')))));
+    parts.push(h('div', { class: 'card', style: { marginTop: '1rem' } }, h('h2', t('overview.quick')), h('div', { class: 'quick' }, h('a', { class: 'btn btn-primary', href: '#/students' }, t('nav.students')), u.role !== 'teacher' ? h('a', { class: 'btn', href: '#/reports' }, t('nav.reports')) : (!Array.isArray(state.modules) || state.modules.includes('teaching') ? h('a', { class: 'btn', href: '#/grades' }, t('nav.grades')) : null), h('a', { class: 'btn', href: '#/shop' }, t('nav.shop')))));
   }
   view.replaceChildren(...parts);
 }

@@ -1,7 +1,8 @@
 // Super Administrator tools (owner only): overview, subscriptions, finance, announcements, administrators, activity, settings.
+import { adsTab } from './pages-ads.js';
 import { state, t, h, get, post, put, navigate, field, input, select, toast, fail, load, empty, badge, fmtDate, confirmDialog, modal, svgIcon } from './ui.js';
 
-const TABS = ['overview', 'subs', 'finance', 'ann', 'admins', 'catalogue', 'activity', 'settings'];
+const TABS = ['overview', 'subs', 'finance', 'ann', 'ads', 'admins', 'catalogue', 'activity', 'settings'];
 const stat = (cls, icon, num, label) => h('div', { class: `stat ${cls}` }, svgIcon(icon, 34), h('div', h('div', { class: 'num' }, String(num)), h('div', { class: 'lbl' }, label)));
 const money = (n, cur) => `${Number(n || 0).toLocaleString(state.lang === 'fr' ? 'fr-FR' : 'en-US')} ${cur || ''}`.trim();
 const STATE_COLOR = { none: 'gold', active: 'green', expiring: 'gold', expired: 'red' };
@@ -13,7 +14,7 @@ export async function platformToolsPage(ctx, view) {
   const bar = h('div', { class: 'tabs', role: 'tablist' }, TABS.map((k) => h('a', { class: 'tab', role: 'tab', 'aria-selected': String(k === tab), href: `#/platform/tools?tab=${k}` }, t(`pf.t_${k}`))));
   const body = h('div');
   view.replaceChildren(h('div', { class: 'page-head' }, h('div', h('h1', t('pf.title')), h('p', t('pf.sub'))), h('a', { class: 'btn btn-ghost', href: '#/platform' }, t('pf.schools_page'))), bar, body);
-  const P = { overview, subs, finance, ann, admins, catalogue, activity, settings }[tab];
+  const P = { overview, subs, finance, ann, ads: adsTab, admins, catalogue, activity, settings }[tab];
   await P(body);
 }
 

@@ -6,7 +6,7 @@ const { openDatabase } = require('./db');
 const S = require('./security');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
@@ -24,6 +24,8 @@ async function createApp({ dbFile, dataDir, secureCookies = false, env = process
   // Client address for rate limits and logs. Behind a hosting proxy (JAO_TRUST_PROXY=1) the proxy's own header is used
   // (its LAST entry, which the proxy added itself); otherwise the header is ignored so nobody can fake it.
   app.clientIp = (req) => {
+    const ps = env.JAO_PORTAL_SECRET; // the Parent App forwards each parent's real IP; trusted only with the shared secret
+    if (ps && String(req.headers['x-jao-portal-secret'] || '') === ps) { const x = String(req.headers['x-jao-client-ip'] || '').trim(); if (x) return x.slice(0, 64); }
     if (env.JAO_TRUST_PROXY === '1') { const x = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(); if (x) return x.slice(0, 64); }
     return req.socket.remoteAddress || '';
   };
@@ -44,14 +46,17 @@ async function createApp({ dbFile, dataDir, secureCookies = false, env = process
   require('./routes-notifications')(app);
   require('./routes-discipline')(app);
   require('./routes-prefects')(app);
+  require('./routes-clubs')(app);
   require('./routes-scholarships')(app);
   require('./routes-convocations')(app);
   require('./routes-import')(app);
   require('./routes-platform')(app);
   require('./routes-staff')(app);
   require('./routes-parents')(app);
+  require('./routes-parent-app')(app);
   require('./routes-finder')(app);
   require('./routes-owner')(app);
+  require('./routes-ads')(app);
 
   function send(res, status, body, headers = {}) {
     res.writeHead(status, { ...SECURITY_HEADERS, ...(secureCookies ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}), ...headers });

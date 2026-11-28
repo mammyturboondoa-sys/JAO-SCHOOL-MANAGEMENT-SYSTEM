@@ -104,7 +104,7 @@ function wizard(cat, host, back, refresh) {
   function done(r) {
     const lines = [chip(t('imp.res_created'), r.inserted, 'g'), chip(t('imp.res_updated'), r.updated, 'b'), chip(t('imp.res_skipped'), r.skipped, 'n'), chip(t('imp.res_errors'), r.errors, r.errors ? 'r' : 'n')];
     const creds = r.credentials && r.credentials.length ? h('div', { class: 'notice' }, h('strong', t('imp.creds_title')), h('p', t('imp.creds_text')),
-      h('button', { class: 'btn btn-primary btn-sm', onclick: () => downloadText('JAO-temporary-passwords.csv', [csvLine(['name', 'email', 'temporary_password']), ...r.credentials.map((c) => csvLine([c.name, c.email, c.password]))].join('\n')) }, t('imp.creds_download'))) : null;
+      h('button', { class: 'btn btn-primary btn-sm', onclick: () => downloadText('JAO-temporary-passwords.csv', [csvLine(['name', 'login', 'school_code', 'temporary_password']), ...r.credentials.map((c) => csvLine([c.name, c.login || c.email, c.school_code || '', c.password]))].join('\n')) }, t('imp.creds_download'))) : null;
     host.replaceChildren(h('div', { class: 'card' }, h('h2', t('imp.done_title')), h('div', { class: 'imp-chips' }, lines), creds,
       h('p', { class: 'muted' }, t('imp.done_text')), h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: () => wizard(cat, host, back, refresh) }, t('imp.import_more')), h('button', { class: 'btn btn-ghost', onclick: back }, t('imp.all_categories')),
         h('button', { class: 'btn btn-ghost', onclick: () => { location.hash = '#/import?tab=history'; refresh(); } }, t('imp.open_history')))));
@@ -126,12 +126,12 @@ function wizard(cat, host, back, refresh) {
     });
     const actions = h('div', { class: 'imp-actions' }); const paintActions = () => {
       const n = s.will_create + s.will_update;
-      actions.replaceChildren(
+      actions.replaceChildren(...[
         st.edited ? h('button', { class: 'btn btn-primary', onclick: recheck }, t('imp.recheck')) : null,
         !st.edited && s.errors === 0 && n > 0 ? h('button', { class: 'btn btn-primary', disabled: st.busy, onclick: () => save(false) }, t('imp.save_n', { n })) : null,
         !st.edited && s.errors > 0 && n > 0 ? h('button', { class: 'btn btn-ghost', disabled: st.busy, onclick: () => save(true) }, t('imp.save_valid_only', { n, bad: s.errors })) : null,
         !st.edited && s.errors === 0 && n === 0 ? h('span', { class: 'muted' }, t('imp.nothing_new')) : null,
-        !st.edited && s.errors > 0 ? h('span', { class: 'msg-err' }, t('imp.fix_first', { bad: s.errors })) : null);
+        !st.edited && s.errors > 0 ? h('span', { class: 'msg-err' }, t('imp.fix_first', { bad: s.errors })) : null].filter(Boolean)); // empty slots must not be written as the text "null"
     }; paintActions();
     out.replaceChildren(h('div', { class: 'card' }, h('h3', t('imp.preview')),
       st.examples ? h('p', { class: 'muted small' }, t('imp.examples_ignored', { n: st.examples })) : null,

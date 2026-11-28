@@ -39,8 +39,8 @@ export async function staffManagementPage(ctx, view) {
     staffBox.replaceChildren(h('div', { class: 'section-head' }, h('h2', L('Staff directory')), h('span', { class: 'muted small' }, L('Teacher accounts with office assignments'))),
       staff.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'stack' }, h('thead', h('tr', h('th', L('Staff member')), h('th', L('Position')), h('th', L('Department')), h('th', L('Status')), h('th', ''))), h('tbody', staff.map(person => h('tr',
         h('td', { 'data-label': L('Staff member') }, h('strong', person.name), h('div', { class: 'small muted' }, person.email)),
-        h('td', { 'data-label': L('Position') }, person.position_title ? L(person.position_title) : L('Not assigned')),
-        h('td', { 'data-label': L('Department') }, person.department_name ? L(person.department_name) : L('Not assigned')),
+        h('td', { 'data-label': L('Position') }, (person.assignments || []).filter(x => x.active).length ? h('div', (person.assignments || []).filter(x => x.active).map(x => h('div', L(x.position_title)))) : L('Not assigned')),
+        h('td', { 'data-label': L('Department') }, (person.assignments || []).filter(x => x.active && x.department_name).length ? h('div', (person.assignments || []).filter(x => x.active && x.department_name).map(x => h('div', L(x.department_name)))) : L('Not assigned')),
         h('td', { 'data-label': L('Status') }, person.assignment_id ? (person.assignment_active ? badge(L('Assigned'), 'green') : badge(L('Inactive'))) : badge(L('Unassigned'), 'gold')),
         h('td', { class: 'actions-cell' }, h('button', { class: 'btn btn-sm btn-primary', onclick: () => assignmentForm(person, depts, refresh) }, person.assignment_id ? L('Edit assignment') : L('Assign office')), h('button', { class: 'btn btn-sm', onclick: () => permissionsForm(person, refresh) }, L('Permissions')))
       ))))) : empty(L('No staff accounts found'), L('Create teacher/staff accounts first in the existing user management area.')));
@@ -57,15 +57,20 @@ function departmentForm(dep, done) {
   modal({ title: dep ? L('Edit department') : L('Add department'), body: h('form', { onsubmit: e => e.preventDefault() }, field(L('Department name'), name, { required: true }), field(L('Description'), description), h('label', { class: 'check-row' }, active, ' ' + L(L('Active department')))),
     actions: [{ label: L('Cancel'), class: 'btn-ghost', onclick: close => close() }, { label: L('Save'), class: 'btn-primary', onclick: async close => { try { const body = { name: name.value.trim(), description: description.value.trim(), active: active.checked }; if (dep) await put(`/staff/departments/${dep.id}`, body); else await post('/staff/departments', body); toast('Department saved'); close(); done(); } catch (e) { fail(e); } } }] });
 }
-function assignmentForm(person, departments, done) {
-  const position = select(DEFAULT_POSITIONS.map(x => [x, L(x)]), person.position_title || L('Other'), { });
-  const dept = select([['', L('No department')], ...departments.filter(x => x.active).map(x => [String(x.id), L(x.name)])], person.department_id || '');
-  const head = h('input', { type: 'checkbox', checked: !!person.is_department_head });
-  const active = h('input', { type: 'checkbox', checked: person.assignment_id ? !!person.assignment_active : true });
-  modal({ title: `${L('Assign office')} — ${person.name}`, body: h('form', { onsubmit: e => e.preventDefault() }, h('p', { class: 'muted small' }, `${person.email} · ${L('Existing login role: Teacher')}`), field(L('Official position'), position, { required: true }), field(L('Department'), dept), h('label', { class: 'check-row' }, head, ' ' + L(L('Department head'))), h('label', { class: 'check-row' }, active, ' ' + L(L('Assignment active'))), h('p', { class: 'notice notice-blue small' }, L('This assigns office information only. It does not grant new application permissions or change the staff member’s login role.'))),
-    actions: [{ label: L('Cancel'), class: 'btn-ghost', onclick: close => close() }, { label: L('Save assignment'), class: 'btn-primary', onclick: async close => { try { await put(`/staff/${person.id}/assignment`, { position_title: position.value, department_id: dept.value || null, is_department_head: head.checked, active: active.checked }); toast(L('Staff assignment saved')); close(); done(); } catch (e) { fail(e); } } }] });
+async function assignmentForm(person, departments, done) {
+  let hints = {}; try { const a = await get('/staff/access-settings'); a.departments.forEach(d => { hints[d.id] = d.modules; }); } catch { /* hints are optional */ }
+  const cur = new Map((person.assignments || []).filter(x => x.department_id).map(x => [String(x.department_id), x]));
+  const rows = departments.filter(x => x.active).map(d => {
+    const on = h('input', { type: 'checkbox', checked: cur.has(String(d.id)) });
+    const pos = select(DEFAULT_POSITIONS.map(x => [x, L(x)]), (cur.get(String(d.id)) || {}).position_title || L('Other'));
+    const head = h('input', { type: 'checkbox', checked: !!(cur.get(String(d.id)) || {}).is_department_head });
+    const detail = h('div', { class: 'small', style: { margin: '.3rem 0 0 1.6rem', display: on.checked ? 'block' : 'none' } }, h('label', L('Position') + ' ', pos), ' ', h('label', head, ' ' + L('Department head')));
+    on.addEventListener('change', () => { detail.style.display = on.checked ? 'block' : 'none'; });
+    return { d, on, pos, head, el: h('div', { class: 'card', style: { padding: '.6rem .9rem', marginBottom: '.5rem' } }, h('label', { class: 'check-row' }, on, ' ', h('strong', L(d.name)), (hints[d.id] || []).length ? h('span', { class: 'small muted' }, ' — ' + hints[d.id].join(', ')) : null), detail) };
+  });
+  modal({ title: `${L('Assign office')} — ${person.name}`, wide: true, body: h('form', { onsubmit: e => e.preventDefault() }, h('p', { class: 'muted small' }, `${person.email} · ${L('Tick every department this staff member works in. Only the ticked departments will appear in his or her office.')}`), ...rows.map(r => r.el), h('p', { class: 'notice notice-blue small' }, L('Only the modules of the ticked departments will open for this person. Sensitive actions still need the separate Permissions.'))),
+    actions: [{ label: L('Cancel'), class: 'btn-ghost', onclick: close => close() }, { label: L('Save assignment'), class: 'btn-primary', onclick: async close => { try { await put(`/staff/${person.id}/assignments`, { assignments: rows.filter(r => r.on.checked).map(r => ({ department_id: r.d.id, position_title: r.pos.value, is_department_head: r.head.checked })) }); toast(L('Staff assignment saved')); close(); done(); } catch (e) { fail(e); } } }] });
 }
-
 
 async function permissionsForm(person, done) {
   try {
@@ -113,11 +118,13 @@ export async function officeDashboardPage(ctx, view) {
     const allowed = Array.isArray(data.modules) ? data.modules : null; // only offer modules the server will let this person open
     const links = allLinks.filter(x => !allowed || !HASH_MODULE[x[2]] || allowed.includes(HASH_MODULE[x[2]]));
     const match = links.find(x => (a.department_name || data.office || '').toLowerCase().includes(x[0].toLowerCase())) || links.find(x => x[0] === L('School Administration'));
-    const cards = [match, ...links.filter(x => x !== match && x[0] !== L('School Administration'))].map(x =>
+    const mine = (data.assignments || []).filter(x => x.department_name);
+    const selected = mine.length ? mine.map(m => links.find(x => x[0].toLowerCase() === L(m.department_name).toLowerCase() || x[0].toLowerCase() === m.department_name.toLowerCase()) || [m.department_name, L('Students and school life'), (allowed && !allowed.includes('students')) ? '#/overview' : '#/students']) : null;
+    const cards = (selected ? [...new Map(selected.map(x => [x[0], x])).values()] : [match, ...links.filter(x => x !== match && x[0] !== L('School Administration'))]).map(x =>
       h('a', { class: 'card', href: x[2], style: { display: 'block', textDecoration: 'none' } }, h('strong', L(x[1])), h('div', { class: 'small muted' }, L(x[0]))));
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', h('h1', L('My Office')), h('p', L('Your assigned school office and the modules available to your existing account permissions.')))),
-      h('section', { class: 'card' }, h('h2', a.position_title ? L(a.position_title) : L('School Administrator')), h('p', { class: 'muted' }, (a.department_name || data.office) ? L(a.department_name || data.office) : L('No department assigned')), a.is_department_head ? badge(L('Department head'), 'green') : null,
+      h('section', { class: 'card' }, h('h2', a.position_title ? L(a.position_title) : L('School Administrator')), h('p', { class: 'muted' }, (data.assignments || []).length ? data.assignments.map(x => `${L(x.department_name)} (${L(x.position_title)})`).join(' · ') : ((a.department_name || data.office) ? L(a.department_name || data.office) : L('No department assigned'))), a.is_department_head ? badge(L('Department head'), 'green') : null,
         h('p', { class: 'small muted' }, L('Your office assignment organises your work. Access to sensitive actions is still controlled by the existing server-side permissions.'))),
       h('div', { class: 'grid grid-3' }, ...cards)
     );

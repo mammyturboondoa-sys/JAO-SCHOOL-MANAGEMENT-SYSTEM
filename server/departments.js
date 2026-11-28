@@ -50,18 +50,26 @@ async function modulesForDepartment(h, schoolId, dept) {
   return { modules: DEFAULTS[dept.name] || CUSTOM_DEFAULT, custom: false };
 }
 
+// All assignments of one person: the original one (staff_assignments) plus the extra ones.
+async function assignmentsOf(h, schoolId, userId) {
+  const a = await h.all(`SELECT a.department_id, a.position_title, a.is_department_head, a.active, d.name department_name, d.active dept_active FROM staff_assignments a
+    LEFT JOIN departments d ON d.id = a.department_id AND d.school_id = a.school_id WHERE a.school_id = ? AND a.user_id = ?`, schoolId, userId);
+  const x = await h.all(`SELECT e.department_id, e.position_title, e.is_department_head, e.active, d.name department_name, d.active dept_active FROM staff_extra_assignments e
+    LEFT JOIN departments d ON d.id = e.department_id AND d.school_id = e.school_id WHERE e.school_id = ? AND e.user_id = ? ORDER BY e.id`, schoolId, userId);
+  return [...a, ...x].map((r) => ({ ...r, active: !!r.active, dept_active: !!r.dept_active, is_department_head: !!r.is_department_head }));
+}
+
 // Everything the gate and the menu need to know about one teacher-role user.
 async function accessOf(h, user) {
   if (user.role === 'school_admin') return { enforced: false, modules: MODULES.slice() };
   if (user.role !== 'teacher' || !user.school_id) return { enforced: false, modules: [] };
   if (!await isEnforced(h, user.school_id)) return { enforced: false, modules: MODULES.slice() };
-  const a = await h.get(`SELECT a.position_title, a.active, d.id, d.name, d.active dept_active
-    FROM staff_assignments a LEFT JOIN departments d ON d.id = a.department_id AND d.school_id = a.school_id
-    WHERE a.school_id = ? AND a.user_id = ?`, user.school_id, user.id);
-  const set = new Set();
-  if (a && a.active && a.id && a.dept_active) (await modulesForDepartment(h, user.school_id, { id: a.id, name: a.name })).modules.forEach((m) => set.add(m));
-  if (!a || !a.active || TEACHING_POSITIONS.includes(a.position_title) || !a.id) ORDINARY.forEach((m) => set.add(m));
-  return { enforced: true, modules: MODULES.filter((m) => set.has(m)), department: a && a.name || null, position: a && a.position_title || null };
+  const list = await assignmentsOf(h, user.school_id, user.id);
+  const set = new Set(); const live = list.filter((a) => a.active);
+  for (const a of live) if (a.department_id && a.dept_active) (await modulesForDepartment(h, user.school_id, { id: a.department_id, name: a.department_name })).modules.forEach((m) => set.add(m));
+  if (!live.length || live.some((a) => TEACHING_POSITIONS.includes(a.position_title)) || live.every((a) => !a.department_id)) ORDINARY.forEach((m) => set.add(m));
+  const first = live[0] || null;
+  return { enforced: true, modules: MODULES.filter((m) => set.has(m)), department: first && first.department_name || null, position: first && first.position_title || null, assignments: live };
 }
 
 // Called by the router for every authenticated teacher request. Throws 403 `department_access_denied`.
@@ -74,4 +82,4 @@ async function gate(h, user, method, apiPath) {
   if (!acc.modules.includes(mod)) throw new S.HttpError(403, 'department_access_denied');
 }
 
-module.exports = { MODULES, DEFAULTS, CUSTOM_DEFAULT, ORDINARY, TEACHING_POSITIONS, moduleOf, isEnforced, modulesForDepartment, accessOf, gate };
+module.exports = { assignmentsOf, MODULES, DEFAULTS, CUSTOM_DEFAULT, ORDINARY, TEACHING_POSITIONS, moduleOf, isEnforced, modulesForDepartment, accessOf, gate };

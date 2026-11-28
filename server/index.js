@@ -57,7 +57,7 @@ async function main() {
   const port = Number(process.env.PORT) || 3000;
   app.server.listen(port, process.env.HOST || '127.0.0.1', () => {
     console.log(`JAO is running:  http://localhost:${port}`);
-    console.log(`DOUDOUS² mode: ${process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL ? 'AI model configured' : 'approved knowledge base only (no AI key configured)'}`);
+    console.log(`DOUDOUS² mode: ${process.env.GEMINI_API_KEY ? 'Gemini primary' : process.env.CLAUDE_API_KEY ? 'Claude primary' : (process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL ? 'OpenAI configured' : 'approved knowledge base only (no AI key configured)')}`);
   });
 }
 main().catch((e) => { console.error('JAO could not start:', e.message); process.exit(1); });

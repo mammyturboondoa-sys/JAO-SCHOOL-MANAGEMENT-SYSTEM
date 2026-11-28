@@ -1,5 +1,5 @@
 // Multi-School Portal: the first page, school search, per-school sign-in, "Create a New School", and the super administrator pages.
-import { state, t, h, get, post, navigate, brand, langSwitch, svgIcon, field, input, select, toast, fail, load, empty, spinner, readImage, ApiError, errText,
+import { state, setLang, t, h, get, post, navigate, brand, langSwitch, svgIcon, field, input, select, toast, fail, load, empty, spinner, readImage, ApiError, errText,
   badge, fmtDate, confirmDialog, showSecret, modal } from './ui.js';
 
 export const SCHOOL_TYPES = ['nursery', 'primary', 'nursery_primary', 'secondary_general', 'secondary_technical', 'vocational', 'higher_education', 'other'];
@@ -26,20 +26,41 @@ export function portalPage(root) {
     } catch (ex) { results.replaceChildren(h('p', { class: 'error-text' }, ex.code === 'too_many_attempts' ? t('err.too_many_attempts') : t('err.network'))); }
   };
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
-  root.replaceChildren(h('div', { class: 'portal' },
-    h('header', { class: 'welcome-top' }, brand({ light: true }), langSwitch()),
-    h('main', { class: 'portal-main' },
-      h('h1', { class: 'portal-title' }, t('portal.title')),
-      h('p', { class: 'portal-sub' }, t('portal.subtitle')),
-      h('div', { class: 'portal-grid' },
-        h('section', { class: 'portal-card' }, h('div', { class: 'portal-ico' }, svgIcon('search', 28)), h('h2', t('portal.enter_title')), h('p', { class: 'muted' }, t('portal.enter_text')),
-          h('form', { role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); run(); } }, q), results),
-        h('section', { class: 'portal-card portal-card-gold' }, h('div', { class: 'portal-ico' }, svgIcon('plus', 28)), h('h2', t('portal.create_title')), h('p', { class: 'muted' }, t('portal.create_text')),
-          h('a', { class: 'btn btn-primary btn-block', href: '#/register' }, t('portal.create_btn')))),
-      h('a', { class: 'btn btn-gold btn-block parent-access-btn', href: '#/parent-access', style: { maxWidth: '420px', margin: '1.25rem auto 0', display: 'flex', justifyContent: 'center', gap: '.5rem', alignItems: 'center' } }, svgIcon('students', 22), t('start.parent')),
-      h('p', { class: 'portal-sub', style: { textAlign: 'center', marginTop: '.5rem' } }, t('start.parent_text')),
-      h('p', { class: 'portal-foot' }, h('a', { href: '#/shops' }, t('start.shop')), ' · ', h('a', { href: '#/super' }, t('portal.super_link'))),
-      h('p', { class: 'small', style: { color: '#9fb6e3' } }, t('brand.by')))));
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = (vb, inner, cls) => { const e = document.createElementNS(ns, 'svg'); e.setAttribute('viewBox', vb); e.setAttribute('aria-hidden', 'true'); if (cls) e.setAttribute('class', cls); e.innerHTML = inner; return e; };
+  const schoolIcon = (plus) => svg('0 0 64 64', '<g fill="#fff"><path d="M32 8v10" stroke="#fff" stroke-width="2.5"/><path d="M32 8l9 3.5-9 3.5z"/><path d="M12 30l20-10 20 10v4H12z"/><rect x="14" y="36" width="36" height="16"/></g><g fill="currentColor"><rect x="18" y="40" width="5" height="5"/><rect x="29.5" y="40" width="5" height="5"/><rect x="41" y="40" width="5" height="5"/><rect x="18" y="47" width="5" height="5"/><rect x="41" y="47" width="5" height="5"/><path d="M28 52v-7h8v7z"/></g>' + (plus ? '<path d="M8 12h10M13 7v10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' : ''), 'p2-ico-svg');
+  const chevron = () => svg('0 0 24 24', '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>', 'p2-chev');
+  const flagFr = () => svg('0 0 30 20', '<rect width="10" height="20" fill="#2447a8"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#e03a3e"/>', 'p2-flag');
+  const flagEn = () => svg('0 0 30 20', '<rect width="30" height="20" fill="#27408b"/><path d="M0 0l30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0l30 20M30 0L0 20" stroke="#cf142b" stroke-width="1.6"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6"/><path d="M15 0v20M0 10h30" stroke="#cf142b" stroke-width="3.4"/>', 'p2-flag');
+  const langBtn = (code, flag) => h('button', { type: 'button', class: 'p2-lang-btn', 'aria-pressed': String(state.lang === code), onclick: () => { if (state.lang !== code) setLang(code); } }, flag, h('span', code.toUpperCase()));
+  const goldWave = (cls, d) => svg('0 0 1000 200', `<defs><linearGradient id="gw${cls}" x1="0" x2="1"><stop offset="0" stop-color="#f6c744"/><stop offset="1" stop-color="#b98900"/></linearGradient></defs><path d="${d}" fill="none" stroke="url(#gw${cls})" stroke-width="5" stroke-linecap="round"/>`, `p2-wave ${cls}`);
+  const searchIco = svg('0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', 'p2-search-ico');
+  const findBtn = h('button', { type: 'submit', class: 'p2-btn p2-btn-blue' }, t('portal.find_btn'), chevron());
+  root.replaceChildren(h('div', { class: 'p2' },
+    h('div', { class: 'p2-photo', 'aria-hidden': 'true' }, h('img', { src: '/img/portal-photo.jpg', alt: '', width: 757, height: 408 })),
+    goldWave('p2-wave-top', 'M0 195 C 330 195, 560 110, 800 0'),
+    goldWave('p2-wave-bot', 'M0 175 C 260 95, 650 200, 1000 105'),
+    h('header', { class: 'p2-head' },
+      h('div', { class: 'p2-brand' }, h('img', { class: 'p2-emblem', src: '/img/portal-emblem.png', alt: '' }), h('span', { class: 'p2-sep' }),
+        h('div', h('div', { class: 'p2-brand-name' }, 'JAO'), h('div', { class: 'p2-brand-sub' }, t('portal.brand_sub')))),
+      h('div', { class: 'p2-lang', role: 'group', 'aria-label': t('common.language') }, langBtn('fr', flagFr()), h('span', { class: 'p2-lang-sep' }), langBtn('en', flagEn()))),
+    h('main', { class: 'p2-main' },
+      h('h1', { class: 'p2-title' }, h('span', t('portal.title1')), h('span', { class: 'p2-gold' }, t('portal.title2'))),
+      h('p', { class: 'p2-sub' }, t('portal.subtitle')),
+      h('div', { class: 'p2-cards' },
+        h('section', { class: 'p2-card p2-card-blue' },
+          h('div', { class: 'p2-card-top' }, h('div', { class: 'p2-ico p2-ico-blue' }, schoolIcon(false)), h('span', { class: 'p2-vline' }),
+            h('div', h('h2', t('portal.enter_title')), h('p', t('portal.enter_text')))),
+          h('form', { class: 'p2-search', role: 'search', onsubmit: (e) => { e.preventDefault(); clearTimeout(timer); run(); } }, searchIco, q, findBtn),
+          results),
+        h('section', { class: 'p2-card p2-card-green' },
+          h('div', { class: 'p2-card-top' }, h('div', { class: 'p2-ico p2-ico-green' }, schoolIcon(true)), h('span', { class: 'p2-vline p2-vline-green' }),
+            h('div', h('h2', t('portal.create_title')), h('p', t('portal.create_text')))),
+          h('a', { class: 'p2-btn p2-btn-green', href: '#/register' }, svg('0 0 24 24', '<path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>', 'p2-plus'), t('portal.create_btn'), chevron())))),
+    h('footer', { class: 'p2-foot' },
+      h('div', { class: 'p2-foot-links' }, h('a', { href: '#/shops' }, t('portal.shop_foot')), h('span', { class: 'p2-foot-sep' }), h('a', { href: '#/super' }, t('portal.super_foot'))),
+      h('div', { class: 'p2-foot-by' }, t('portal.by')),
+      h('div', { class: 'p2-foot-secure' }, svg('0 0 24 24', '<path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#06214d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', 'p2-shield'), t('portal.secure')))));
   q.focus({ preventScroll: true });
 }
 
@@ -50,16 +71,26 @@ export function signInPage(root, { slug, platform }, onDone) {
   const email = input({ type: 'email', autocomplete: 'username', required: true }), pw = input({ type: 'password', autocomplete: 'current-password', required: true });
   const err = h('div', { class: 'error-text', role: 'alert' });
   const btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, t('auth.sign_in'));
+  // Remembered on this device only: which school and which e-mail last signed in. The password is never stored.
+  const memKey = 'jao_last_signin';
+  const remembered = () => { try { const m = JSON.parse(localStorage.getItem(memKey) || 'null'); return m && !platform && m.slug === slug && m.email ? m : null; } catch { return null; } };
+  const mem = remembered();
+  if (mem) email.value = mem.email;
+  const emailField = mem
+    ? h('div', { class: 'remembered' }, h('p', { class: 'muted small' }, t('auth.signing_in_as')), h('strong', mem.email), ' ',
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); try { localStorage.removeItem(memKey); } catch { /* ok */ } email.value = ''; emailField.replaceWith(field(t('auth.email'), email, { required: true })); email.focus(); } }, t('auth.not_you')))
+    : field(t('auth.email'), email, { required: true });
   const form = (info) => h('form', { onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
     try {
       const r = await post('/auth/login', { email: email.value, password: pw.value, ...(platform ? { scope: 'platform' } : { school_slug: slug }) });
       state.user = r.user; state.csrf = r.csrf;
+      if (!platform) { try { localStorage.setItem(memKey, JSON.stringify({ slug, email: email.value })); } catch { /* ok */ } }
       const me = await get('/auth/me'); state.school = me.school;
       if (r.user.role === 'school_admin') { try { state.school = { ...me.school, ...(await get('/settings/school')) }; } catch { /* ok */ } }
       onDone();
     } catch (ex) { err.textContent = signInError(ex); btn.disabled = false; }
-  } }, field(t('auth.email'), email, { required: true }), field(t('auth.password'), pw, { required: true }), err, btn,
+  } }, emailField, field(t('auth.password'), pw, { required: true }), err, btn,
   h('p', { class: 'small muted', style: { marginTop: '1rem' } }, t('auth.forgot_help')),
   platform ? h('p', { class: 'small' }, h('a', { href: '#/super/recover' }, t('owner.forgot_link'))) : null,
   h('p', { style: { marginTop: '.5rem' } }, h('a', { href: '#/start' }, platform ? t('common.back') : t('portal.switch_school'))), info);
@@ -68,7 +99,7 @@ export function signInPage(root, { slug, platform }, onDone) {
   get(`/public/schools/${encodeURIComponent(slug)}`).then((s) => {
     const head = h('div', { class: 'school-head' }, schoolMark(s, 64), h('h1', s.name), s.code ? h('div', { class: 'code-chip' }, s.code) : null, s.motto ? h('p', { class: 'muted' }, s.motto) : null);
     if (s.state && s.state !== 'active') { card.replaceChildren(head, h('div', { class: 'notice notice-gold' }, t(`portal.state_${s.state}`)), h('a', { class: 'btn btn-primary btn-block', href: '#/start' }, t('portal.switch_school'))); return; }
-    card.replaceChildren(head, form()); email.focus();
+    card.replaceChildren(head, form()); (mem ? pw : email).focus();
   }).catch(() => card.replaceChildren(brand(), empty(t('portal.not_found'), t('portal.not_found_text'), h('a', { class: 'btn btn-primary', href: '#/start' }, t('portal.switch_school')))));
 }
 
