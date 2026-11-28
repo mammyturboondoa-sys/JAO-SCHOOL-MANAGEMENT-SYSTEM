@@ -5,9 +5,9 @@ const path = require('node:path');
 const { createApp } = require('../server/app');
 const S = require('../server/security');
 
-async function startTestApp() {
+async function startTestApp({ env = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jao-test-'));
-  const app = await createApp({ dbFile: path.join(dir, 'test.db'), dataDir: dir, env: { JAO_REGISTER_LIMIT: '1000' } });
+  const app = await createApp({ dbFile: path.join(dir, 'test.db'), dataDir: dir, env: { JAO_REGISTER_LIMIT: '1000', ...env } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   app.base = `http://127.0.0.1:${app.server.address().port}`;
   app.stop = () => new Promise((r) => { app.server.close(r); app.server.closeAllConnections?.(); });

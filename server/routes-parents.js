@@ -42,7 +42,7 @@ module.exports = function (app) {
     WHERE g.school_id = ? AND g.user_id = ? AND s.archived_at IS NULL ORDER BY s.full_name`, schoolId, userId)).map((r) => ({ student_id: r.student_id, full_name: r.full_name, student_code: r.student_code, class_label: classLabel(r.cname, r.csection), relationship: r.relationship, guardian_id: r.guardian_id }));
 
   route('GET', '/parents', ADMIN, async (c) => {
-    const rows = await h.all("SELECT u.id, u.name, u.email, p.phone, u.active, u.last_login FROM users u LEFT JOIN user_phones p ON p.user_id = u.id WHERE u.school_id = ? AND u.role = 'parent' ORDER BY u.name", c.schoolId);
+    const rows = await h.all("SELECT u.id, u.name, u.email, p.phone, u.active, NULL AS last_login FROM users u LEFT JOIN user_phones p ON p.user_id = u.id WHERE u.school_id = ? AND u.role = 'parent' ORDER BY u.name", c.schoolId);
     const out = [];
     for (const u of rows) out.push({ id: u.id, name: u.name, phone: u.phone, email: /@parents\.jao\.invalid$/.test(u.email) ? null : u.email, active: !!u.active, last_login: u.last_login, children: await childrenOf(c.schoolId, u.id) });
     return out;
@@ -63,6 +63,29 @@ module.exports = function (app) {
     return gid;
   }
 
+  // Parent creates his/her own account. Proof of link: school code + the child's matricule + the child's date of birth.
+  // The system generates a random temporary password, shown ONCE; the parent must replace it at first sign-in (must_change_password).
+  route('POST', '/parents/register', 'public', async (c) => {
+    if (!S.rateLimit(`preg:${app.clientIp(c.req)}`, 8, 3600e3)) throw new S.HttpError(429, 'too_many_attempts');
+    const school = await h.get('SELECT id, code FROM schools WHERE LOWER(code) = LOWER(?)', S.str(c.body.school_code, 40));
+    const name = S.req(c.body.name, 'name_required', 120);
+    const phone = c.body.phone ? normPhone(c.body.phone) : null; if (c.body.phone && !phone) throw S.bad('invalid_phone');
+    const email = c.body.email ? S.str(c.body.email, 200).toLowerCase() : null; if (email && !S.isEmail(email)) throw S.bad('invalid_email');
+    if (!phone && !email) throw S.bad('phone_or_email_required');
+    if (!isRelationship(c.body.relationship)) throw S.bad('invalid_relationship');
+    const st = school && await h.get('SELECT id, dob FROM students WHERE school_id = ? AND LOWER(student_code) = LOWER(?) AND archived_at IS NULL', school.id, S.str(c.body.student_code, 60));
+    if (!school || !st || !S.isDate(c.body.child_dob) || st.dob !== c.body.child_dob) throw S.bad('registration_details_wrong'); // same answer for every mismatch
+    if ((phone && await h.get('SELECT 1 FROM user_phones WHERE school_id = ? AND phone = ?', school.id, phone)) || (email && await h.get('SELECT 1 FROM users WHERE school_id = ? AND email = ?', school.id, email))) throw S.bad('account_exists');
+    const temp = S.randomPassword(); const login = email || `p${phone.replace(/\D/g, '')}-${school.id}@parents.jao.invalid`;
+    const initials = name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); let uid;
+    await h.tx(async () => {
+      uid = await h.insert("INSERT INTO users (school_id, email, password_hash, name, initials, role, must_change_password) VALUES (?,?,?,?,?,'parent',1)", school.id, login, S.hashPassword(temp), name, initials);
+      await setPhone(school.id, uid, phone);
+      await linkChild({ schoolId: school.id }, { id: uid, name, phone, realEmail: email }, st.id, c.body.relationship);
+    });
+    await h.audit(school.id, null, 'parent_self_registered', `user:${uid}`);
+    return { temporary_password: temp, school_code: school.code, login: phone || email };
+  });
   route('POST', '/parents', ADMIN, async (c) => {
     const name = S.req(c.body.name, 'name_required', 120);
     const phone = c.body.phone ? normPhone(c.body.phone) : null;

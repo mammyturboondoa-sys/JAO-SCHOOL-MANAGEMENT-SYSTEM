@@ -32,7 +32,10 @@ function passwordProblem(pw) {
 const randomPassword = () => crypto.randomBytes(9).toString('base64url') + '7a';
 
 // ---- sessions ----
-const SESSION_MS = 8 * 3600 * 1000;
+// Stay signed in: a session lasts JAO_SESSION_DAYS (default 400 = the longest a browser keeps a cookie) and renews every time the app is opened,
+// so a person who signed in once is not asked again unless they press Sign out, change their password elsewhere, or the school deactivates them.
+const SESSION_DAYS = Math.min(Math.max(Number(process.env.JAO_SESSION_DAYS) || 400, 1), 400);
+const SESSION_MS = SESSION_DAYS * 24 * 3600 * 1000;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 async function createSession(h, userId) {

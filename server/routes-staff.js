@@ -50,11 +50,11 @@ module.exports = function (app) {
   });
 
   route('GET', '/staff/directory', ADMIN, async (c) => ({
-    staff: await h.all(`SELECT u.id, u.name, u.email, u.active, a.id assignment_id, a.position_title,
+    staff: await Promise.all((await h.all(`SELECT u.id, u.name, u.email, u.active, a.id assignment_id, a.position_title,
       a.department_id, d.name department_name, a.is_department_head, a.active assignment_active
       FROM users u LEFT JOIN staff_assignments a ON a.user_id = u.id AND a.school_id = u.school_id
       LEFT JOIN departments d ON d.id = a.department_id AND d.school_id = a.school_id
-      WHERE u.school_id = ? AND u.role = 'teacher' ORDER BY u.name`, c.schoolId)
+      WHERE u.school_id = ? AND u.role = 'teacher' ORDER BY u.name`, c.schoolId)).map(async (p) => ({ ...p, assignments: await D.assignmentsOf(h, c.schoolId, p.id) })))
   }));
 
   route('PUT', '/staff/:id/assignment', ADMIN, async (c) => {
@@ -71,6 +71,31 @@ module.exports = function (app) {
     else await h.run('INSERT INTO staff_assignments (school_id, user_id, department_id, position_title, is_department_head, active, assigned_by) VALUES (?,?,?,?,?,?,?)', c.schoolId, userId, deptId, title, head, active, c.user.id);
     await h.audit(c.schoolId, c.user.id, 'staff_assignment_updated', `user:${userId}`, { department_id: deptId, position_title: title, is_department_head: !!head });
     return { ok: true };
+  });
+
+  // Several departments/positions for one staff member (replaces the whole list). Saving turns department access ON so that only the selected departments' modules open.
+  route('PUT', '/staff/:id/assignments', ADMIN, async (c) => {
+    const userId = S.toInt(c.params.id);
+    if (userId === null || !await h.get("SELECT id FROM users WHERE id = ? AND school_id = ? AND role = 'teacher'", userId, c.schoolId)) throw S.notFound();
+    const items = (Array.isArray(c.body.assignments) ? c.body.assignments : []).slice(0, 12); const seen = new Set(); const list = [];
+    for (const it of items) {
+      const dep = S.toInt(it && it.department_id);
+      if (dep === null || seen.has(dep) || !await h.get('SELECT id FROM departments WHERE id = ? AND school_id = ? AND active = 1', dep, c.schoolId)) throw S.bad('invalid_department');
+      seen.add(dep); list.push({ dep, title: S.req(it.position_title, 'position_required', 100), head: it.is_department_head ? 1 : 0 });
+    }
+    await h.tx(async () => {
+      await h.run('DELETE FROM staff_extra_assignments WHERE school_id = ? AND user_id = ?', c.schoolId, userId);
+      const old = await h.get('SELECT id FROM staff_assignments WHERE school_id = ? AND user_id = ?', c.schoolId, userId);
+      if (!list.length) { if (old) await h.run("UPDATE staff_assignments SET active = 0, updated_at = datetime('now') WHERE id = ? AND school_id = ?", old.id, c.schoolId); return; }
+      const [f, ...rest] = list;
+      if (old) await h.run("UPDATE staff_assignments SET department_id = ?, position_title = ?, is_department_head = ?, active = 1, assigned_by = ?, updated_at = datetime('now') WHERE id = ? AND school_id = ?", f.dep, f.title, f.head, c.user.id, old.id, c.schoolId);
+      else await h.run('INSERT INTO staff_assignments (school_id, user_id, department_id, position_title, is_department_head, active, assigned_by) VALUES (?,?,?,?,?,1,?)', c.schoolId, userId, f.dep, f.title, f.head, c.user.id);
+      for (const r of rest) await h.run('INSERT INTO staff_extra_assignments (school_id, user_id, department_id, position_title, is_department_head) VALUES (?,?,?,?,?)', c.schoolId, userId, r.dep, r.title, r.head);
+      if (!await h.get('SELECT school_id FROM department_settings WHERE school_id = ?', c.schoolId)) await h.run("INSERT INTO department_settings (school_id, enforce, updated_by, updated_at) VALUES (?,1,?,datetime('now'))", c.schoolId, c.user.id);
+      else await h.run("UPDATE department_settings SET enforce = 1, updated_by = ?, updated_at = datetime('now') WHERE school_id = ?", c.user.id, c.schoolId);
+    });
+    await h.audit(c.schoolId, c.user.id, 'staff_assignments_updated', `user:${userId}`, { departments: list.map((x) => x.dep) });
+    return { ok: true, count: list.length };
   });
 
   route('GET', '/staff/:id/permissions', ADMIN, async (c) => {
@@ -99,7 +124,7 @@ module.exports = function (app) {
       WHERE a.school_id = ? AND a.user_id = ? AND a.active = 1`, c.schoolId, c.user.id);
     const { permissionsOf } = require('./access');
     const acc = await D.accessOf(h, c.user);
-    return { role: c.user.role, assignment: a || null, permissions: [...await permissionsOf(h, c.user)], modules: acc.modules, department_access_enforced: acc.enforced };
+    return { role: c.user.role, assignment: a || null, assignments: (await D.assignmentsOf(h, c.schoolId, c.user.id)).filter((x) => x.active && x.department_id), permissions: [...await permissionsOf(h, c.user)], modules: acc.modules, department_access_enforced: acc.enforced };
   });
 
   // ---- Department access (the school administrator decides which modules each department may use) ----
